@@ -1,0 +1,66 @@
+# A GitHub release for every new version of the resource.
+# The version is the one in tgiann-exit-sleeping/fxmanifest.lua; a release is made once per version (tag tgiann-exit-sleeping-v<version>).
+# Release notes: the body of the "tgiann-exit-sleeping <version>" commit (FiveM Portal Push writes the changelog there),
+# else the commits that touched the resource since its previous release.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: ['tgiann-exit-sleeping/fxmanifest.lua']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Release new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name=tgiann-exit-sleeping
+          version=$(sed -nE "s/^\s*version\s*\(?\s*['\"]([^'\"]+)['\"].*/\1/p" "$name/fxmanifest.lua" | head -n1)
+          if [ -z "$version" ]; then echo "$name: no version in fxmanifest.lua"; exit 1; fi
+          tag="$name-v$version"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag already released"
+            exit 0
+          fi
+
+          previous=$(git tag --list "$name-v*" --sort=-creatordate | head -n1)
+          commit=$(git log -n1 --format=%H --grep="^$name $version\$" -- "$name" || true)
+          body=""
+          if [ -n "$commit" ]; then body=$(git log -n1 --format=%b "$commit"); fi
+          {
+            if [ -n "$body" ]; then
+              echo "$body"
+            elif [ -n "$previous" ]; then
+              git log --no-merges --format='- %s' "$previous..HEAD" -- "$name"
+            else
+              echo "First open source release."
+            fi
+            echo
+            echo "**Install:** download \`$name.zip\` and see the [README](https://github.com/${GITHUB_REPOSITORY}#installation)."
+          } > notes.md
+
+          # Tracked files only, the resource folder at the root of the zip.
+          rm -rf pack ./*.zip && mkdir pack
+          git archive HEAD "$name" | tar -x -C pack
+          (cd pack && zip -qr "../$name.zip" "$name")
+
+          flags=()
+          if echo "$version" | grep -qiE -- '-(b|beta|rc)[0-9]*$'; then flags+=(--prerelease); fi
+          gh release create "$tag" "$name.zip" --target "$GITHUB_SHA" --title "$name $version" --notes-file notes.md "${flags[@]}"
+          rm -rf pack ./*.zip notes.md

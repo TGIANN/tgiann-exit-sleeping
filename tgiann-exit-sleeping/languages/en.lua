@@ -1,6 +1,6 @@
 config.langs.en = {
-    CARRY = "Carry",
+    CARRY = "Carry Sleeping Player",
     STOP_CARRYING = "Stop Carrying",
     PUT_IN_VEHICLE = "Put in Vehicle",
-    OUT_VEHICLE = "Out Vehicle (Seat: %s)",
+    TAKE_OUT_VEHICLE = "Take Out Sleeping Player",
 }
