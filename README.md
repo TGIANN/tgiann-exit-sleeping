@@ -6,6 +6,8 @@ QBCore and Qbox.
 
 Licensed under the [GPL-3.0](LICENSE). Free to use, change and share, also on paid servers.
 
+Get it free on [tgiann.com](https://www.tgiann.com/package/fivem-exit-sleeping); it reaches your [Cfx.re Portal](https://portal.cfx.re) as an asset.
+
 [Watch the video](https://youtu.be/NTWIxXz9OKc)
 
 ## Features
