@@ -30,6 +30,8 @@ end
 local function trackCarried(rec)
     local spot = Sleep.carrierSpot(rec)
     if not spot then return Sleep.setState(rec, "ground") end
+    -- the carrier got into a vehicle: the ped is put down where they got in
+    if GetVehiclePedIsIn(GetPlayerPed(rec.carrier), false) ~= 0 then return Sleep.setState(rec, "ground", { coords = spot }) end
     rec.trackedAt = GetGameTimer()
     follow(rec, spot)
 end

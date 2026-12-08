@@ -207,14 +207,14 @@ local function createSleeping(src)
     editable.updatePlayerPosition(citizenId, coords)
 end
 
--- Where a carried ped is now: the carrier's spot, or nil when the carrier got into a vehicle, changed routing bucket
--- (an interior instance) or moved faster than walking since the ped was last placed (teleported). Every place that
--- sets a carried ped's final position asks this, not only the tracking pass.
+-- Where a carried ped is now: the carrier's spot, or nil when the carrier changed routing bucket (an interior instance)
+-- or moved faster than walking since the ped was last placed (teleported, drove off). Every place that sets a carried
+-- ped's final position asks this, not only the tracking pass.
 ---@param rec SleepingData
 ---@return SleepingCoords|nil
 function Sleep.carrierSpot(rec)
     local ped = playerPed(rec.carrier)
-    if not ped or GetVehiclePedIsIn(ped, false) ~= 0 or GetPlayerRoutingBucket(rec.carrier) ~= rec.bucket then return end
+    if not ped or GetPlayerRoutingBucket(rec.carrier) ~= rec.bucket then return end
     local coords = GetEntityCoords(ped)
     local reach = CARRY_MAX_SPEED * (GetGameTimer() - rec.trackedAt) / 1000 + config.maxActionDist + 2.0
     if #(coords - vector3(rec.coords.x, rec.coords.y, rec.coords.z)) > reach then return end
@@ -378,7 +378,7 @@ RegisterNetEvent("tgiann-exit-sleeping:server:putInVehicle", function(vehNetId, 
     if GetEntityRoutingBucket(veh) ~= rec.bucket then return end
 
     local ped = playerPed(src)
-    if not ped or not Sleep.carrierSpot(rec) then return end
+    if not ped or GetVehiclePedIsIn(ped, false) ~= 0 or not Sleep.carrierSpot(rec) then return end
     if #(GetEntityCoords(ped) - GetEntityCoords(veh)) > config.maxActionDist + 2.0 then return end
 
     -- sleeping peds are client-local: the server only knows the seats it gave out itself
