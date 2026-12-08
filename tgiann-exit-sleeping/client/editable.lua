@@ -16,7 +16,7 @@ end
 
 -- Called after a sleeping ped is spawned on this client
 ---@param ped number
----@param data SleepingData
+---@param data SleepingPublic
 ---@diagnostic disable-next-line: unused-local
 function editable.onPedSpawned(ped, data) end
 

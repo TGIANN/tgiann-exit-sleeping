@@ -10,16 +10,49 @@ local function dbData(rec)
     }
 end
 
+-- Writes of one character run one after another: separate pool connections could land them out of order (a create
+-- after the wake-up delete, an older position after a newer one)
+local queues = {} ---@type table<CitizenId, { [1]: string, [2]: table }[]>
+
+---@param citizenId CitizenId
+---@param query string
+---@param params table
+local function write(citizenId, query, params)
+    local queue = queues[citizenId]
+    if queue then
+        queue[#queue + 1] = { query, params }
+        return
+    end
+    queue = { { query, params } }
+    queues[citizenId] = queue
+    CreateThread(function()
+        local i = 1
+        while queue[i] do
+            local ok, err = pcall(MySQL.update.await, queue[i][1], queue[i][2])
+            if not ok then lib.print.error(("saving sleeping player %s: %s"):format(citizenId, err)) end
+            i += 1
+        end
+        queues[citizenId] = nil
+    end)
+end
+
+-- A new sleeping ped; a row left from before (one that did not load) is replaced
 ---@param rec SleepingData
 function SleepDb.save(rec)
-    MySQL.update('INSERT INTO `tgiann_exit_sleeping` (citizenid, data, unixTime) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `data` = VALUES(`data`)', {
+    write(rec.citizenId, 'INSERT INTO `tgiann_exit_sleeping` (citizenid, data, unixTime) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `data` = VALUES(`data`), `unixTime` = VALUES(`unixTime`)', {
         rec.citizenId, json.encode(dbData(rec)), os.time()
     })
 end
 
+-- A moved ped. An UPDATE, so a move that reaches the database after the owner woke up never brings the row back
+---@param rec SleepingData
+function SleepDb.saveCoords(rec)
+    write(rec.citizenId, 'UPDATE `tgiann_exit_sleeping` SET `data` = ? WHERE `citizenid` = ?', { json.encode(dbData(rec)), rec.citizenId })
+end
+
 ---@param citizenId CitizenId
 function SleepDb.delete(citizenId)
-    MySQL.update('DELETE FROM `tgiann_exit_sleeping` WHERE `citizenid` = ?', { citizenId })
+    write(citizenId, 'DELETE FROM `tgiann_exit_sleeping` WHERE `citizenid` = ?', { citizenId })
 end
 
 -- 1.x kept the whole record in a `sleepData` column, in another shape and without a primary key. The creator cannot

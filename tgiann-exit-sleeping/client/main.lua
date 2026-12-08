@@ -1,61 +1,164 @@
 client = {
-    records = {}, ---@type table<CitizenId, SleepingClientRecord>
-    vehicleSleepers = {}, ---@type table<number, CitizenId> vehicle netId -> sleeping citizen id
-    synced = false,
+    records = {}, ---@type table<integer, SleepingClientRecord>
+    moving = {}, ---@type table<integer, SleepingClientRecord> carried or in a vehicle: few, checked every pass
+    spawned = {}, ---@type table<integer, SleepingClientRecord> records with a ped on this client
+    vehicleSleepers = {}, ---@type table<number, table<integer, true>> vehicle netId -> record ids sitting in it
 }
 
----@param data SleepingData
-local function upsertRecord(data)
-    local rec = client.records[data.citizenId]
-    if rec then
-        -- delete the current ped; the maintenance loop respawns it in the new state.
-        -- one single spawn path for every state = no half-applied transitions
-        pedUtil.delete(rec)
-        if rec.data.state == "vehicle" then client.vehicleSleepers[rec.data.vehicle.netId] = nil end
-        rec.data = data
-        rec.broken = nil
+-- Ground records sit in square cells as big as the spawn distance: a pass only looks at the 3 x 3 cells around the
+-- player, so thousands of sleepers elsewhere (or bunched in one district) cost nothing.
+local CELL = config.pedSpawnDist
+local cells = {} ---@type table<integer, table<integer, SleepingClientRecord>>
+-- a ped that lost its seat or its carrier (a player took the seat, the model has no such seat) is made again this late
+local RESPAWN_MS = 5000
+
+local loopRunning = false
+local ensureLoop
+
+---@param x number
+---@param y number
+---@return integer
+local function cellKey(x, y)
+    return math.floor(x / CELL) * 65536 + math.floor(y / CELL)
+end
+
+---@param rec SleepingClientRecord
+local function place(rec)
+    local data = rec.data
+    if data.state == "ground" then
+        local key = cellKey(data.coords.x, data.coords.y)
+        cells[key] = cells[key] or {}
+        cells[key][data.id] = rec
+        rec.cell = key
     else
-        rec = { data = data }
-        client.records[data.citizenId] = rec
+        client.moving[data.id] = rec
+        if data.state == "vehicle" then
+            local netId = data.vehicle.netId
+            client.vehicleSleepers[netId] = client.vehicleSleepers[netId] or {}
+            client.vehicleSleepers[netId][data.id] = true
+        end
     end
-    if data.state == "vehicle" then client.vehicleSleepers[data.vehicle.netId] = data.citizenId end
-    carry.evaluate(data.citizenId, data)
 end
 
----@param citizenId CitizenId
-local function removeRecord(citizenId)
-    local rec = client.records[citizenId]
+---@param rec SleepingClientRecord
+local function unplace(rec)
+    local data = rec.data
+    if rec.cell then
+        local cell = cells[rec.cell]
+        cell[data.id] = nil
+        if not next(cell) then cells[rec.cell] = nil end
+        rec.cell = nil
+    end
+    client.moving[data.id] = nil
+    if data.state == "vehicle" then
+        local sleepers = client.vehicleSleepers[data.vehicle.netId]
+        if sleepers then
+            sleepers[data.id] = nil
+            if not next(sleepers) then client.vehicleSleepers[data.vehicle.netId] = nil end
+        end
+    end
+end
+
+---@param id integer
+local function removeRecord(id)
+    local rec = client.records[id]
     if not rec then return end
+    unplace(rec)
     pedUtil.delete(rec)
-    if rec.data.state == "vehicle" then client.vehicleSleepers[rec.data.vehicle.netId] = nil end
-    client.records[citizenId] = nil
-    carry.evaluate(citizenId, nil)
+    client.records[id] = nil
+    carry.evaluate(id, nil)
 end
 
-RegisterNetEvent("tgiann-exit-sleeping:client:upsert", function(data)
-    upsertRecord(data)
+---@param data SleepingPublic
+local function addRecord(data)
+    removeRecord(data.id)
+    local rec = { data = data, gen = 0 }
+    client.records[data.id] = rec
+    place(rec)
+    carry.evaluate(data.id, data)
+    ensureLoop()
+end
+
+---@param a SleepingPublic|SleepingDelta
+---@param b SleepingPublic|SleepingDelta
+---@return boolean
+local function sameState(a, b)
+    if a.state ~= b.state or a.carrier ~= b.carrier then return false end
+    if (a.vehicle == nil) ~= (b.vehicle == nil) then return false end
+    if a.vehicle and (a.vehicle.netId ~= b.vehicle.netId or a.vehicle.seat ~= b.vehicle.seat) then return false end
+    local ca, cb = a.coords, b.coords
+    return ca.x == cb.x and ca.y == cb.y and ca.z == cb.z and ca.w == cb.w
+end
+
+-- A state change of a known record; one sent before the list arrived is dropped, the list carries it
+---@param delta SleepingDelta|SleepingPublic
+local function applyState(delta)
+    local rec = client.records[delta.id]
+    if not rec or sameState(rec.data, delta) then return end
+    -- one spawn path for every state: the ped is made again in the new state by the pass
+    pedUtil.delete(rec)
+    unplace(rec)
+    rec.data.state = delta.state
+    rec.data.carrier = delta.carrier
+    rec.data.vehicle = delta.vehicle
+    rec.data.coords = delta.coords
+    rec.gen += 1 -- a spawn waiting for its model gives up
+    rec.broken = nil
+    rec.retryAt = nil
+    place(rec)
+    carry.evaluate(delta.id, rec.data)
+    ensureLoop()
+end
+
+RegisterNetEvent("tgiann-exit-sleeping:client:add", function(data)
+    if type(source) ~= "number" then return end
+    addRecord(data)
 end)
 
-RegisterNetEvent("tgiann-exit-sleeping:client:remove", function(citizenId)
-    removeRecord(citizenId)
+RegisterNetEvent("tgiann-exit-sleeping:client:state", function(delta)
+    if type(source) ~= "number" then return end
+    applyState(delta)
 end)
 
-local function syncFull()
-    local list = lib.callback.await("tgiann-exit-sleeping:getSleepingList", false)
-    if type(list) ~= "table" then return end
-    for citizenId in pairs(client.records) do
-        if not list[citizenId] then removeRecord(citizenId) end
+RegisterNetEvent("tgiann-exit-sleeping:client:remove", function(id)
+    if type(source) ~= "number" then return end
+    removeRecord(id)
+end)
+
+-- Records the client already has keep their ped and look when nothing changed (a character switch)
+---@param list SleepingPublic[]
+local function applyList(list)
+    local keep = {}
+    for i = 1, #list do keep[list[i].id] = true end
+    for id in pairs(client.records) do
+        if not keep[id] then removeRecord(id) end
     end
-    for _, data in pairs(list) do upsertRecord(data) end
-    client.synced = true
-    DebugLog("synced full list")
+    for i = 1, #list do
+        if client.records[list[i].id] then applyState(list[i]) else addRecord(list[i]) end
+    end
+    DebugLog("synced full list", #list)
+end
+
+local SYNC_TRIES, SYNC_RETRY_MS = 5, 2000
+
+-- The callback form runs inside the response event, so the list is applied before any event the server sent after it
+---@param tries? integer
+local function syncFull(tries)
+    tries = tries or 0
+    lib.callback("tgiann-exit-sleeping:getSleepingList", false, function(list)
+        if list == false then -- the server has no character for us yet
+            if tries < SYNC_TRIES then SetTimeout(SYNC_RETRY_MS, function() syncFull(tries + 1) end) end
+            return
+        end
+        if type(list) == "table" then applyList(list) end
+    end)
 end
 
 if config.playerLoaded == "auto" then
-    OnPlayerLoaded(syncFull)
+    OnPlayerLoaded(function() syncFull() end)
 end
 
-exports("PlayerLoaded", syncFull)
+exports("PlayerLoaded", function() syncFull() end)
 
 -- Resolves where the record's ped should currently be and which entity it depends on.
 -- Returns nil when the ped cannot be rendered on this client (carrier/vehicle not streamed in).
@@ -99,44 +202,79 @@ local function isPedStateValid(rec, parentEntity)
     return true
 end
 
-CreateThread(function()
-    while true do
-        Wait(500)
-        local myCoords = GetEntityCoords(cache.ped)
-        local canRender = editable.canRenderPeds()
+-- Spawns, fixes and removes the peds of the records near this player: ground ones in the cells around, every moving
+-- one, and every one that has a ped. Runs only while there are records.
+local function pass()
+    local myCoords = GetEntityCoords(cache.ped)
+    local canRender = editable.canRenderPeds()
+    local now = GetGameTimer()
 
-        -- spawning yields (model, anim dict) and records may change meanwhile, so spawn after the walk
-        local toSpawn = {}
-        for _, rec in pairs(client.records) do
-            local anchor, parentEntity = resolveRecord(rec)
-            local shouldExist = canRender and anchor ~= nil and not rec.broken and #(anchor - myCoords) < config.pedSpawnDist
-            local pedExists = rec.ped ~= nil and DoesEntityExist(rec.ped)
-
-            if shouldExist and (not pedExists or not isPedStateValid(rec, parentEntity)) then
-                pedUtil.delete(rec)
-                toSpawn[#toSpawn + 1] = { rec = rec, parent = parentEntity }
-            elseif rec.ped and not shouldExist then
-                pedUtil.delete(rec)
-            end
-        end
-        for i = 1, #toSpawn do
-            local rec = toSpawn[i].rec
-            if client.records[rec.data.citizenId] == rec then
-                local ok, err = pcall(pedUtil.spawn, rec, toSpawn[i].parent)
-                if not ok then
-                    rec.broken = true
-                    pedUtil.delete(rec)
-                    lib.print.error(("could not spawn the sleeping ped of %s: %s"):format(rec.data.citizenId, err))
+    local candidates = {}
+    if canRender then
+        for dx = -1, 1 do
+            for dy = -1, 1 do
+                local cell = cells[cellKey(myCoords.x + dx * CELL, myCoords.y + dy * CELL)]
+                if cell then
+                    for id, rec in pairs(cell) do candidates[id] = rec end
                 end
             end
         end
+        for id, rec in pairs(client.moving) do candidates[id] = rec end
     end
-end)
+    for id, rec in pairs(client.spawned) do candidates[id] = rec end
+
+    -- spawning yields (model, anim dict) and records may change meanwhile, so spawn after the walk
+    local toSpawn = {}
+    for _, rec in pairs(candidates) do
+        local anchor, parentEntity = resolveRecord(rec)
+        local shouldExist = canRender and anchor ~= nil and not rec.broken and #(anchor - myCoords) < config.pedSpawnDist
+        local pedExists = rec.ped ~= nil and DoesEntityExist(rec.ped)
+
+        if shouldExist and (not pedExists or not isPedStateValid(rec, parentEntity)) then
+            if pedExists then
+                pedUtil.delete(rec)
+                rec.retryAt = now + RESPAWN_MS
+            elseif rec.ped then
+                pedUtil.delete(rec) -- removed by something else
+            end
+            if not rec.retryAt or now >= rec.retryAt then
+                toSpawn[#toSpawn + 1] = { rec = rec, parent = parentEntity }
+            end
+        elseif rec.ped and not shouldExist then
+            pedUtil.delete(rec)
+        elseif pedExists and not rec.look then
+            pedUtil.requestLook(rec)
+        end
+    end
+    for i = 1, #toSpawn do
+        local rec = toSpawn[i].rec
+        if client.records[rec.data.id] == rec and not rec.ped then
+            local ok, err = pcall(pedUtil.spawn, rec, toSpawn[i].parent)
+            if not ok then
+                rec.broken = true
+                pedUtil.delete(rec)
+                lib.print.error(("could not spawn sleeping ped %s: %s"):format(rec.data.id, err))
+            end
+        end
+    end
+end
+
+function ensureLoop()
+    if loopRunning then return end
+    loopRunning = true
+    CreateThread(function()
+        while next(client.records) do
+            Wait(500)
+            pass()
+        end
+        loopRunning = false
+    end)
+end
 
 -- entering/leaving a vehicle flips collision on every already-rendered ground ped;
 -- peds streaming in afterwards get the right state from pedUtil.spawn
 lib.onCache("vehicle", function()
-    for _, rec in pairs(client.records) do
+    for _, rec in pairs(client.spawned) do
         pedUtil.refreshCollision(rec)
     end
 end)

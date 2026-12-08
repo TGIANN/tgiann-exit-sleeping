@@ -1,6 +1,6 @@
 carry = {
     active = false,
-    citizenId = nil, ---@type CitizenId|nil
+    id = nil, ---@type integer|nil the record being carried
     waitingServer = false,
 }
 
@@ -13,48 +13,65 @@ local function getFreeSeat(vehicle)
     end
 end
 
----@param citizenId CitizenId
-local function startSession(citizenId)
+local HINTS = "carry"
+local DROP_BIND = "exitsleep_drop"
+
+local function drop()
+    if not carry.active or carry.waitingServer then return end
+    carry.waitingServer = true
+    TriggerServerEvent("tgiann-exit-sleeping:server:stopCarry")
+end
+
+-- on only while carrying
+local dropBind = lib.addKeybind({
+    name = DROP_BIND,
+    description = t("STOP_CARRYING"),
+    defaultKey = config.dropKey,
+    disabled = true,
+    onReleased = drop,
+})
+
+---@param id integer
+local function startSession(id)
     if carry.active then return end
     carry.active = true
-    carry.citizenId = citizenId
+    carry.id = id
     carry.waitingServer = false
 
     local anim = config.carryAnimation.carrier
     lib.playAnim(cache.ped, anim.dict, anim.anim, 8.0, -8.0, -1, anim.flags)
-    tgiLibExports:OpenKeyHelpMenu({ { icon = "xKey", label = t("STOP_CARRYING") } })
-
-    CreateThread(function()
-        while carry.active do
-            Wait(0)
-            if not carry.waitingServer and (IsControlJustReleased(0, 73) or cache.vehicle) then -- X or entered a vehicle
-                carry.waitingServer = true
-                TriggerServerEvent("tgiann-exit-sleeping:server:stopCarry")
-            end
-        end
-    end)
+    dropBind:disable(false)
+    tgiLibExports:SetKeyHints(HINTS, {
+        { keys = { tgiLib.GetKeybindGlyph(DROP_BIND, config.dropKey) }, label = t("STOP_CARRYING") },
+    })
 end
+
+-- getting into a vehicle while carrying drops the ped (the server does it too)
+lib.onCache("vehicle", function(vehicle)
+    if vehicle then drop() end
+end)
 
 local function endSession()
     if not carry.active then return end
     carry.active = false
-    carry.citizenId = nil
+    carry.id = nil
     carry.waitingServer = false
     ClearPedTasks(cache.ped)
-    tgiLibExports:CloseKeyHelpMenu()
+    dropBind:disable(true)
+    tgiLibExports:SetKeyHints(HINTS, false)
 end
 
 -- Called from the sync handlers; the server record is the single source of truth
 -- for whether this client's carry session should be running
----@param citizenId CitizenId
----@param data? SleepingData nil when the record was removed
-function carry.evaluate(citizenId, data)
+---@param id integer
+---@param data? SleepingPublic nil when the record was removed
+function carry.evaluate(id, data)
     local carriedByMe = data and data.state == "carried" and data.carrier == cache.serverId
-    if carry.active and carry.citizenId == citizenId and not carriedByMe then
+    if carry.active and carry.id == id and not carriedByMe then
         endSession()
     end
     if carriedByMe and not carry.active then
-        startSession(citizenId)
+        startSession(id)
     end
 end
 

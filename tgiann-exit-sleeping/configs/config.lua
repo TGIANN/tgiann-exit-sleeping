@@ -9,6 +9,7 @@ config.pedSpawnDist = 25.0    -- Sleeping peds spawn/despawn around the player a
 config.hideInMotel = true     -- Sleeping peds are hidden while the player is inside a tgiann-motel room (uses the motel hooks)
 config.interactDist = 2.5     -- Interaction (third eye) distance
 config.maxActionDist = 6.0    -- Server-side max distance for carry/vehicle actions (anti-abuse)
+config.dropKey = "X"           -- Key that puts a carried sleeping ped down (players can change it in the GTA key settings)
 config.trackIntervalMs = 5000 -- How often the server updates the location of moving sleeping peds (carried/in vehicle), in ms
 
 config.testCommand = {        -- Admin command that toggles your own sleeping ped, used to test the script

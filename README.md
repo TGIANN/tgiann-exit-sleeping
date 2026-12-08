@@ -13,11 +13,13 @@ Licensed under the [GPL-3.0](LICENSE). Free to use, change and share, also on pa
 - **Sleeping characters:** every player who logs out (disconnect or back to character select) is shown sleeping at their
   last location, with their clothes, in a random pose from the config.
 - **Carry:** players carry a sleeping character with the third eye, put it into a vehicle seat and take it out again.
-  The server checks the distance of every action.
+  `X` puts it down (players can change the key in the GTA key settings). The server checks the distance of every
+  action, and a carried character is put down when the carrier gets into a vehicle or teleports.
 - **Last location follows:** a carried or driven character is tracked, and its owner logs back in where it was left.
 - **Logout time filter:** only players who logged out within the last 3 days are shown (configurable).
-- **Light on the network:** sleeping peds are local to each player and spawn only near them; the server sends the full
-  list once and then only what changes.
+- **Light on the network:** sleeping peds are local to each player and spawn only near them. The server sends the list
+  once, without clothes, and then only what changes; clothes are loaded for the characters near you. Players never
+  receive another player's identifier or license.
 - **Clothing scripts:** tgiann-clothing, illenium-appearance, crm-appearance, rcore_clothing and qb-clothing, picked on
   their own.
 - **tgiann-motel:** sleeping characters are hidden while you are inside a motel room.
