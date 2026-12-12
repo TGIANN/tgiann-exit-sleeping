@@ -1,4 +1,4 @@
-SleepDb = {}
+local __tlua_m = {} __tlua = __tlua or {} __tlua['tgiann-exit-sleeping/server/database'] = __tlua_m local SleepDb = {} __tlua_m.SleepDb = SleepDb;
 
 -- Only persistent fields go to the database; runtime states (carried/vehicle) always restart as "ground"
 local function dbData(rec)

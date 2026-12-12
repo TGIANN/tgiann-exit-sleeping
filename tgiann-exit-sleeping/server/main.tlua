@@ -1,3 +1,4 @@
+import { SleepDb } from './database'
 tgiLib.VersionCheck('tgiann-lib', '5.0.0')
 
 -- Every sleeping ped is a record. Clients only ever see a record's numeric id (given out on this start), never the
@@ -297,7 +298,7 @@ local function liveCoords(rec: SleepingData): vector3
 end
 
 -- The look of one sleeping ped, for a player near it; false = ask again later (too many requests or too far)
-lib.callback.register("tgiann-exit-sleeping:getSkin", function(source: number, id)
+lib.callback.register("tgiann-exit-sleeping:getSkin", function(source: number, id: any)
     local rec = math.type(id) == "integer" and Sleep.byId[id]
     if not rec then return end
     local ped = playerPed(source)
@@ -313,7 +314,7 @@ lib.callback.register("tgiann-exit-sleeping:getSkin", function(source: number, i
     return rec.skin
 end)
 
-RegisterNetEvent("tgiann-exit-sleeping:server:startCarry", function(id)
+RegisterNetEvent("tgiann-exit-sleeping:server:startCarry", function(id: any)
     local src = source
     if math.type(id) ~= "integer" or onCooldown(src) then return end
     local rec = Sleep.byId[id]
@@ -334,7 +335,7 @@ RegisterNetEvent("tgiann-exit-sleeping:server:stopCarry", function()
     Sleep.setState(rec, "ground", { coords = Sleep.carrierSpot(rec) })
 end)
 
-RegisterNetEvent("tgiann-exit-sleeping:server:putInVehicle", function(vehNetId, seat)
+RegisterNetEvent("tgiann-exit-sleeping:server:putInVehicle", function(vehNetId: any, seat: any)
     local src = source
     if math.type(vehNetId) ~= "integer" or math.type(seat) ~= "integer" or seat < 0 or seat > 15 then return end
     if onCooldown(src) then return end
@@ -361,7 +362,7 @@ RegisterNetEvent("tgiann-exit-sleeping:server:putInVehicle", function(vehNetId, 
     })
 end)
 
-RegisterNetEvent("tgiann-exit-sleeping:server:takeOut", function(vehNetId)
+RegisterNetEvent("tgiann-exit-sleeping:server:takeOut", function(vehNetId: any)
     local src = source
     if math.type(vehNetId) ~= "integer" or onCooldown(src) then return end
     if carriedBy[src] then return end
