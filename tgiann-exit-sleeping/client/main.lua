@@ -8,21 +8,17 @@ client = {
 -- Ground records sit in square cells as big as the spawn distance: a pass only looks at the 3 x 3 cells around the
 -- player, so thousands of sleepers elsewhere (or bunched in one district) cost nothing.
 local CELL = config.pedSpawnDist
-local cells = {} ---@type table<integer, table<integer, SleepingClientRecord>>
+local cells = {}
 -- a ped that lost its seat or its carrier (a player took the seat, the model has no such seat) is made again this late
 local RESPAWN_MS = 5000
 
 local loopRunning = false
 local ensureLoop
 
----@param x number
----@param y number
----@return integer
 local function cellKey(x, y)
     return math.floor(x / CELL) * 65536 + math.floor(y / CELL)
 end
 
----@param rec SleepingClientRecord
 local function place(rec)
     local data = rec.data
     if data.state == "ground" then
@@ -40,7 +36,6 @@ local function place(rec)
     end
 end
 
----@param rec SleepingClientRecord
 local function unplace(rec)
     local data = rec.data
     if rec.cell then
@@ -59,7 +54,6 @@ local function unplace(rec)
     end
 end
 
----@param id integer
 local function removeRecord(id)
     local rec = client.records[id]
     if not rec then return end
@@ -69,7 +63,6 @@ local function removeRecord(id)
     carry.evaluate(id, nil)
 end
 
----@param data SleepingPublic
 local function addRecord(data)
     removeRecord(data.id)
     local rec = { data = data, gen = 0 }
@@ -79,9 +72,6 @@ local function addRecord(data)
     ensureLoop()
 end
 
----@param a SleepingPublic|SleepingDelta
----@param b SleepingPublic|SleepingDelta
----@return boolean
 local function sameState(a, b)
     if a.state ~= b.state or a.carrier ~= b.carrier then return false end
     if (a.vehicle == nil) ~= (b.vehicle == nil) then return false end
@@ -91,7 +81,6 @@ local function sameState(a, b)
 end
 
 -- A state change of a known record; one sent before the list arrived is dropped, the list carries it
----@param delta SleepingDelta|SleepingPublic
 local function applyState(delta)
     local rec = client.records[delta.id]
     if not rec or sameState(rec.data, delta) then return end
@@ -126,7 +115,6 @@ RegisterNetEvent("tgiann-exit-sleeping:client:remove", function(id)
 end)
 
 -- Records the client already has keep their ped and look when nothing changed (a character switch)
----@param list SleepingPublic[]
 local function applyList(list)
     local keep = {}
     for i = 1, #list do keep[list[i].id] = true end
@@ -142,7 +130,6 @@ end
 local SYNC_TRIES, SYNC_RETRY_MS = 5, 2000
 
 -- The callback form runs inside the response event, so the list is applied before any event the server sent after it
----@param tries? integer
 local function syncFull(tries)
     tries = tries or 0
     lib.callback("tgiann-exit-sleeping:getSleepingList", false, function(list)
@@ -162,8 +149,7 @@ exports("PlayerLoaded", function() syncFull() end)
 
 -- Resolves where the record's ped should currently be and which entity it depends on.
 -- Returns nil when the ped cannot be rendered on this client (carrier/vehicle not streamed in).
----@param rec SleepingClientRecord
----@return vector3|nil anchor, number|nil parentEntity
+--- Where the ped belongs (`anchor`) and the carrier ped or vehicle it hangs on (`parentEntity`).
 local function resolveRecord(rec)
     local data = rec.data
     if data.state == "ground" then
@@ -189,9 +175,6 @@ end
 
 -- Checks that an existing ped is still correctly bound to its parent
 -- (attach can break on carrier model change, seats can be lost on vehicle repair scripts etc.)
----@param rec SleepingClientRecord
----@param parentEntity? number
----@return boolean
 local function isPedStateValid(rec, parentEntity)
     local state = rec.data.state
     if state == "carried" then
@@ -286,3 +269,4 @@ AddEventHandler("onResourceStop", function(resourceName)
     end
     carry.cleanup()
 end)
+-- built from main.tlua by cfx-lua-ls

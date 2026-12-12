@@ -1,7 +1,6 @@
 SleepDb = {}
 
 -- Only persistent fields go to the database; runtime states (carried/vehicle) always restart as "ground"
----@param rec SleepingData
 local function dbData(rec)
     return {
         skin = rec.skin,
@@ -12,11 +11,8 @@ end
 
 -- Writes of one character run one after another: separate pool connections could land them out of order (a create
 -- after the wake-up delete, an older position after a newer one)
-local queues = {} ---@type table<CitizenId, { [1]: string, [2]: table }[]>
+local queues = {}
 
----@param citizenId CitizenId
----@param query string
----@param params table
 local function write(citizenId, query, params)
     local queue = queues[citizenId]
     if queue then
@@ -37,7 +33,6 @@ local function write(citizenId, query, params)
 end
 
 -- A new sleeping ped; a row left from before (one that did not load) is replaced
----@param rec SleepingData
 function SleepDb.save(rec)
     write(rec.citizenId, 'INSERT INTO `tgiann_exit_sleeping` (citizenid, data, unixTime) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE `data` = VALUES(`data`), `unixTime` = VALUES(`unixTime`)', {
         rec.citizenId, json.encode(dbData(rec)), os.time()
@@ -45,12 +40,10 @@ function SleepDb.save(rec)
 end
 
 -- A moved ped. An UPDATE, so a move that reaches the database after the owner woke up never brings the row back
----@param rec SleepingData
 function SleepDb.saveCoords(rec)
     write(rec.citizenId, 'UPDATE `tgiann_exit_sleeping` SET `data` = ? WHERE `citizenid` = ?', { json.encode(dbData(rec)), rec.citizenId })
 end
 
----@param citizenId CitizenId
 function SleepDb.delete(citizenId)
     write(citizenId, 'DELETE FROM `tgiann_exit_sleeping` WHERE `citizenid` = ?', { citizenId })
 end
@@ -60,8 +53,6 @@ end
 -- copied over in the new shape. A _v1 table left by an interrupted start is picked up again on the next one.
 local V1 = "tgiann_exit_sleeping_v1"
 
----@param name string
----@return boolean
 local function tableExists(name)
     return MySQL.scalar.await("SELECT 1 FROM `information_schema`.`TABLES` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = ? LIMIT 1", { name }) ~= nil
 end
@@ -100,9 +91,6 @@ local function copyV1Rows()
     lib.print.info(("1.x table converted, %d sleeping player(s) kept"):format(#params))
 end
 
----@param name string
----@param fn function
----@return boolean ok
 local function step(name, fn)
     local ok, err = pcall(fn)
     if not ok then lib.print.error(("%s: %s"):format(name, err)) end
@@ -122,3 +110,4 @@ MySQL.ready(function()
     end
     Sleep.loadFromDb(rows)
 end)
+-- built from database.tlua by cfx-lua-ls

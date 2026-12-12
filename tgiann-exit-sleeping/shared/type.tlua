@@ -1,0 +1,89 @@
+type CitizenId = string
+type SleepingState = "ground" | "carried" | "vehicle"
+
+interface SleepingSkin {
+    --- ped model
+    model: number | string
+    --- clothing script skin data
+    skin: table
+}
+
+interface SleepingCoords {
+    x: number
+    y: number
+    z: number
+    --- heading
+    w: number
+}
+
+interface SleepingVehicle {
+    --- vehicle network id
+    netId: number
+    --- seat index the ped sits in
+    seat: number
+}
+
+--- server record
+interface SleepingData {
+    --- given out on this start; the only key clients see
+    id: integer
+    --- never sent to clients (the license on ESX)
+    citizenId: CitizenId
+    skin: SleepingSkin
+    --- index into config.sleepAnimations, same pose on every client
+    animIndex: number
+    --- last known location, used for spawn + login position
+    coords: SleepingCoords
+    state: SleepingState
+    --- carrier player server id (state "carried")
+    carrier?: number
+    --- routing bucket of the carrier or the vehicle when the state began
+    bucket?: number
+    --- GetGameTimer() of the last state change
+    stateAt?: number
+    --- GetGameTimer() when coords last matched the carrier
+    trackedAt?: number
+    --- (state "vehicle")
+    vehicle?: SleepingVehicle
+    --- server handle of that vehicle, catches a net id given to another vehicle
+    vehicleEntity?: number
+}
+
+--- what a client knows about a record (the skin comes on request)
+interface SleepingPublic {
+    id: integer
+    model: number | string
+    animIndex: number
+    coords: SleepingCoords
+    state: SleepingState
+    carrier?: number
+    vehicle?: SleepingVehicle
+}
+
+--- a state change
+interface SleepingDelta {
+    id: integer
+    state: SleepingState
+    carrier?: number
+    vehicle?: SleepingVehicle
+    coords: SleepingCoords
+}
+
+interface SleepingClientRecord {
+    data: SleepingPublic
+    --- local ped handle
+    ped?: number
+    --- the skin, once the server sent it
+    look?: SleepingSkin
+    lookLoading?: boolean
+    --- GetGameTimer() before which the skin is not asked again
+    lookRetryAt?: number
+    --- grid cell of a ground record
+    cell?: integer
+    --- bumped on every state change, a spawn started before it gives up
+    gen: integer
+    --- GetGameTimer() before which the ped is not made again
+    retryAt?: number
+    --- spawn failed (invalid model), record is skipped
+    broken?: boolean
+}

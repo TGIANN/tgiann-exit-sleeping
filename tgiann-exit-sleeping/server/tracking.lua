@@ -3,17 +3,14 @@
 -- something moves, and only saves: clients follow the carrier or the vehicle themselves.
 SleepTracking = {}
 
-local interval ---@type number|nil
+local interval
 
----@param rec SleepingData
----@param coords SleepingCoords
 local function follow(rec, coords)
     if #(vector3(coords.x, coords.y, coords.z) - vector3(rec.coords.x, rec.coords.y, rec.coords.z)) <= 1.0 then return end
     rec.coords = coords
     Sleep.saveCoords(rec)
 end
 
----@param rec SleepingData
 local function trackVehicle(rec)
     local veh = NetworkGetEntityFromNetworkId(rec.vehicle.netId)
     -- deleted, its net id now belongs to another vehicle, or moved to another routing bucket: back to the ground
@@ -26,7 +23,6 @@ local function trackVehicle(rec)
     follow(rec, Sleep.entityCoords(veh))
 end
 
----@param rec SleepingData
 local function trackCarried(rec)
     local spot = Sleep.carrierSpot(rec)
     if not spot then return Sleep.setState(rec, "ground") end
@@ -59,3 +55,4 @@ function SleepTracking.refresh()
         interval = nil
     end
 end
+-- built from tracking.tlua by cfx-lua-ls

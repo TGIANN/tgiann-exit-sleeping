@@ -10,8 +10,10 @@ Sleep = {
 }
 
 -- kept in step by Sleep.setState / Sleep.remove only
-local carriedBy = {} ---@type table<number, SleepingData> carrier server id -> record
-local inVehicle = {} ---@type table<number, table<integer, SleepingData>> vehicle net id -> seat -> record
+--- carrier server id -> record
+local carriedBy = {}
+--- vehicle net id -> seat -> record
+local inVehicle = {}
 local nextId = 0
 
 local addEvent = "tgiann-exit-sleeping:client:add"
@@ -19,19 +21,20 @@ local stateEvent = "tgiann-exit-sleeping:client:state"
 local removeEvent = "tgiann-exit-sleeping:client:remove"
 
 -- a sleeping ped being created (the skin is read in between): true, or "cancel" when the owner logged back in meanwhile
-local pending = {} ---@type table<CitizenId, true|"cancel">
-local snapshotSent = {} ---@type table<number, true> players that got the full list for their current character
-local lastAction = {} ---@type table<number, number> GetGameTimer() of each player's last carry / vehicle action
-local skinRequests = {} ---@type table<number, { start: number, count: number }>
+local pending = {}
+--- players that got the full list for their current character
+local snapshotSent = {}
+--- GetGameTimer() of each player's last carry / vehicle action
+local lastAction = {}
+local skinRequests = {}
 local ACTION_COOLDOWN_MS = 500
 local CARRY_AGAIN_MS = 1500 -- a record that just changed state cannot be picked up yet (start / stop spam)
 local CARRY_MAX_SPEED = 15.0 -- m/s; a carrier faster than this since the last check teleported or drove
-local listCache = nil ---@type SleepingPublic[]|nil the list for loading players, built again after a change
+--- the list for loading players, built again after a change
+local listCache = nil
 local SKIN_WINDOW_MS, SKIN_PER_WINDOW = 2000, 25
 local SKIN_RANGE = config.pedSpawnDist + 15.0
 
----@param src number
----@return boolean
 local function onCooldown(src)
     local now = GetGameTimer()
     if lastAction[src] and now - lastAction[src] < ACTION_COOLDOWN_MS then return true end
@@ -39,23 +42,17 @@ local function onCooldown(src)
     return false
 end
 
----@param src number
----@return CitizenId|nil
 local function getPlayerCitizenId(src)
     local player = tgiLib.getPlayer(src)
     if not player then return end
     return player:getCid()
 end
 
----@param entity number
----@return SleepingCoords
 function Sleep.entityCoords(entity)
     local coords = GetEntityCoords(entity)
     return { x = coords.x, y = coords.y, z = coords.z, w = GetEntityHeading(entity) }
 end
 
----@param src number
----@return number|nil ped
 local function playerPed(src)
     local ped = GetPlayerPed(src)
     if not ped or ped == 0 or not DoesEntityExist(ped) then return end
@@ -63,8 +60,6 @@ local function playerPed(src)
 end
 
 ---What a client knows about a record
----@param rec SleepingData
----@return SleepingPublic
 local function publicRecord(rec)
     return {
         id = rec.id,
@@ -77,13 +72,10 @@ local function publicRecord(rec)
     }
 end
 
----@param rec SleepingData
----@return SleepingDelta
 local function stateDelta(rec)
     return { id = rec.id, state = rec.state, carrier = rec.carrier, vehicle = rec.vehicle, coords = rec.coords }
 end
 
----@param rec SleepingData
 local function unlink(rec)
     if rec.state == "carried" and carriedBy[rec.carrier] == rec then
         carriedBy[rec.carrier] = nil
@@ -97,7 +89,6 @@ local function unlink(rec)
     Sleep.moving[rec] = nil
 end
 
----@param rec SleepingData
 local function link(rec)
     if rec.state == "carried" then
         carriedBy[rec.carrier] = rec
@@ -110,16 +101,12 @@ local function link(rec)
 end
 
 -- The saved position follows the ped: the owner logs back in where it is
----@param rec SleepingData
 function Sleep.saveCoords(rec)
     SleepDb.saveCoords(rec)
     editable.updatePlayerPosition(rec.citizenId, rec.coords)
 end
 
 ---The one place a record changes state: indexes, clients and (when it moved) the database follow
----@param rec SleepingData
----@param state SleepingState
----@param opts? { carrier?: number, vehicle?: SleepingVehicle, vehicleEntity?: number, coords?: SleepingCoords }
 function Sleep.setState(rec, state, opts)
     opts = opts or {}
     unlink(rec)
@@ -141,14 +128,8 @@ function Sleep.setState(rec, state, opts)
 end
 
 -- A new record lying on the ground
----@param citizenId CitizenId
----@param skin SleepingSkin
----@param animIndex number
----@param coords SleepingCoords
----@return SleepingData
 local function addRecord(citizenId, skin, animIndex, coords)
     nextId += 1
-    ---@type SleepingData
     local rec = { id = nextId, citizenId = citizenId, skin = skin, animIndex = animIndex, coords = coords, state = "ground" }
     Sleep.byId[rec.id] = rec
     Sleep.byCid[citizenId] = rec
@@ -156,7 +137,6 @@ local function addRecord(citizenId, skin, animIndex, coords)
     return rec
 end
 
----@param rec SleepingData
 function Sleep.remove(rec)
     if Sleep.byId[rec.id] ~= rec then return end
     unlink(rec)
@@ -169,7 +149,6 @@ function Sleep.remove(rec)
     DebugLog("remove", rec.id)
 end
 
----@param rows { citizenid: string, data: string }[]
 function Sleep.loadFromDb(rows)
     for i = 1, #rows do
         local ok, data = pcall(json.decode, rows[i].data)
@@ -181,7 +160,6 @@ function Sleep.loadFromDb(rows)
     DebugLog("loaded records", #rows)
 end
 
----@param src number
 local function createSleeping(src)
     local ped = playerPed(src)
     if not ped then return end
@@ -210,8 +188,6 @@ end
 -- Where a carried ped is now: the carrier's spot, or nil when the carrier changed routing bucket (an interior instance)
 -- or moved faster than walking since the ped was last placed (teleported, drove off). Every place that sets a carried
 -- ped's final position asks this, not only the tracking pass.
----@param rec SleepingData
----@return SleepingCoords|nil
 function Sleep.carrierSpot(rec)
     local ped = playerPed(rec.carrier)
     if not ped or GetPlayerRoutingBucket(rec.carrier) ~= rec.bucket then return end
@@ -222,7 +198,6 @@ function Sleep.carrierSpot(rec)
 end
 
 -- Creates the sleeping ped for a leaving player; wired to events in server/editable.lua
----@param src number
 function Sleep.onPlayerLeft(src)
     snapshotSent[src] = nil
     lastAction[src] = nil
@@ -236,8 +211,6 @@ end
 
 -- Player logged out as a sleeping ped inside a vehicle; put them back into the same seat.
 -- Server-authoritative: retries until the warp sticks (client may still be streaming the vehicle in).
----@param src number
----@param info SleepingVehicle
 local function warpPlayerIntoVehicle(src, info)
     CreateThread(function()
         local nextWarp = 0
@@ -264,8 +237,6 @@ end
 
 -- Player logged out while being carried; teleport them to the carrier's live position.
 -- Retries because the framework spawn may reposition the player after our teleport.
----@param src number
----@param carrierSrc number
 local function warpPlayerToCarrier(src, carrierSrc)
     CreateThread(function()
         local nextWarp = 0
@@ -315,8 +286,6 @@ lib.callback.register("tgiann-exit-sleeping:getSleepingList", function(source)
 end)
 
 ---Where the record's ped is now (a carried or seated ped moves with its carrier or vehicle)
----@param rec SleepingData
----@return vector3
 local function liveCoords(rec)
     if rec.state == "carried" then
         local ped = playerPed(rec.carrier)
@@ -437,3 +406,4 @@ lib.addCommand(config.testCommand.name, {
     if own then return Sleep.remove(own) end
     createSleeping(source)
 end)
+-- built from main.tlua by cfx-lua-ls

@@ -4,8 +4,6 @@ carry = {
     waitingServer = false,
 }
 
----@param vehicle number
----@return number|nil
 local function getFreeSeat(vehicle)
     local seats = GetVehicleModelNumberOfSeats(GetEntityModel(vehicle))
     for i = 0, seats - 2 do -- passenger seats only, the driver seat stays usable
@@ -31,7 +29,6 @@ local dropBind = lib.addKeybind({
     onReleased = drop,
 })
 
----@param id integer
 local function startSession(id)
     if carry.active then return end
     carry.active = true
@@ -63,8 +60,7 @@ end
 
 -- Called from the sync handlers; the server record is the single source of truth
 -- for whether this client's carry session should be running
----@param id integer
----@param data? SleepingPublic nil when the record was removed
+--- `data`: nil when the record was removed
 function carry.evaluate(id, data)
     local carriedByMe = data and data.state == "carried" and data.carrier == cache.serverId
     if carry.active and carry.id == id and not carriedByMe then
@@ -110,3 +106,4 @@ CreateThread(function()
         },
     })
 end)
+-- built from carry.tlua by cfx-lua-ls

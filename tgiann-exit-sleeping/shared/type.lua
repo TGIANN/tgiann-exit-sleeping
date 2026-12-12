@@ -1,57 +1,90 @@
----@alias CitizenId string
----@alias SleepingState "ground"|"carried"|"vehicle"
 
----@class SleepingSkin
----@field model number|string ped model
----@field skin table clothing script skin data
 
----@class SleepingCoords
----@field x number
----@field y number
----@field z number
----@field w number heading
 
----@class SleepingVehicle
----@field netId number vehicle network id
----@field seat number seat index the ped sits in
 
----@class SleepingData server record
----@field id integer given out on this start; the only key clients see
----@field citizenId CitizenId never sent to clients (the license on ESX)
----@field skin SleepingSkin
----@field animIndex number index into config.sleepAnimations, same pose on every client
----@field coords SleepingCoords last known location, used for spawn + login position
----@field state SleepingState
----@field carrier? number carrier player server id (state "carried")
----@field bucket? number routing bucket of the carrier or the vehicle when the state began
----@field stateAt? number GetGameTimer() of the last state change
----@field trackedAt? number GetGameTimer() when coords last matched the carrier
----@field vehicle? SleepingVehicle (state "vehicle")
----@field vehicleEntity? number server handle of that vehicle, catches a net id given to another vehicle
 
----@class SleepingPublic what a client knows about a record (the skin comes on request)
----@field id integer
----@field model number|string
----@field animIndex number
----@field coords SleepingCoords
----@field state SleepingState
----@field carrier? number
----@field vehicle? SleepingVehicle
 
----@class SleepingDelta a state change
----@field id integer
----@field state SleepingState
----@field carrier? number
----@field vehicle? SleepingVehicle
----@field coords SleepingCoords
 
----@class SleepingClientRecord
----@field data SleepingPublic
----@field ped? number local ped handle
----@field look? SleepingSkin the skin, once the server sent it
----@field lookLoading? boolean
----@field lookRetryAt? number GetGameTimer() before which the skin is not asked again
----@field cell? integer grid cell of a ground record
----@field gen integer bumped on every state change, a spawn started before it gives up
----@field retryAt? number GetGameTimer() before which the ped is not made again
----@field broken? boolean spawn failed (invalid model), record is skipped
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+--- server record
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+--- what a client knows about a record (the skin comes on request)
+
+
+
+
+
+
+
+
+
+
+--- a state change
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- built from type.tlua by cfx-lua-ls
