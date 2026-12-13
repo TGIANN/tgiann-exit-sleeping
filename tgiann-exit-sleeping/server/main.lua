@@ -1,4 +1,4 @@
-local SleepDb = __tlua['tgiann-exit-sleeping/server/database'].SleepDb
+local SleepDb = __tlua['tgiann-exit-sleeping/server/database'].SleepDb;
 tgiLib.VersionCheck('tgiann-lib', '5.0.0')
 
 -- Every sleeping ped is a record. Clients only ever see a record's numeric id (given out on this start), never the
