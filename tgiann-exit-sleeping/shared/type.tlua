@@ -87,3 +87,13 @@ interface SleepingClientRecord {
     --- spawn failed (invalid model), record is skipped
     broken?: boolean
 }
+
+--- the network events, sender and handler checked against these
+--- (clients send anything: the server handlers keep their own checks)
+declare event 'tgiann-exit-sleeping:client:add'(data: SleepingPublic)
+declare event 'tgiann-exit-sleeping:client:state'(delta: SleepingDelta)
+declare event 'tgiann-exit-sleeping:client:remove'(id: integer)
+declare event 'tgiann-exit-sleeping:server:startCarry'(id: integer)
+declare event 'tgiann-exit-sleeping:server:stopCarry'()
+declare event 'tgiann-exit-sleeping:server:putInVehicle'(vehNetId: integer, seat: integer)
+declare event 'tgiann-exit-sleeping:server:takeOut'(vehNetId: integer)

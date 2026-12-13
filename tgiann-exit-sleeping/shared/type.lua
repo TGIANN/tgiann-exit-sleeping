@@ -87,4 +87,14 @@
 
 
 
+
+--- the network events, sender and handler checked against these
+--- (clients send anything: the server handlers keep their own checks)
+
+
+
+
+
+
+
 -- built from type.tlua by cfx-lua-ls
