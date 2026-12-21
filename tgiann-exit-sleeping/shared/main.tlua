@@ -1,4 +1,0 @@
-function DebugLog(...: any)
-    if not config.debug then return end
-    print("[tgiann-exit-sleeping]", ...)
-end

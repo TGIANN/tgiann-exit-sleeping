@@ -1,5 +1,6 @@
 pedUtil = {}
 
+---@param rec SleepingClientRecord
 local function addCarryTarget(rec)
     tgiLib.AddTargetLocalEntity(rec.ped, {
         {
@@ -17,6 +18,7 @@ local function addCarryTarget(rec)
     })
 end
 
+---@param rec SleepingClientRecord
 function pedUtil.refreshCollision(rec)
     if rec.data.state ~= "ground" then return end
     if not rec.ped or not DoesEntityExist(rec.ped) then return end
@@ -30,26 +32,31 @@ local MODEL_RETRY_MS = 10000
 local lookInFlight = 0
 
 -- Asks the server for the look of a spawned ped once; no answer (too many asks, too far, gone) is asked again later
+---@param rec SleepingClientRecord
 function pedUtil.requestLook(rec)
     if rec.look or rec.lookLoading or lookInFlight >= LOOK_IN_FLIGHT then return end
     if rec.lookRetryAt and GetGameTimer() < rec.lookRetryAt then return end
     rec.lookLoading = true
     lookInFlight += 1
-    lib.callback("tgiann-exit-sleeping:getSkin", false, function(look)
-        lookInFlight -= 1
-        rec.lookLoading = nil
-        if type(look) ~= "table" then
-            rec.lookRetryAt = GetGameTimer() + LOOK_RETRY_MS
-            return
-        end
-        rec.look = look
-        if rec.ped and DoesEntityExist(rec.ped) then editable.applyPedClothing(rec.ped, look) end
-    end, rec.data.id)
+    lib.callback("tgiann-exit-sleeping:getSkin", false,
+        ---@param look SleepingSkin|false
+        function(look)
+            lookInFlight -= 1
+            rec.lookLoading = nil
+            if type(look) ~= "table" then
+                rec.lookRetryAt = GetGameTimer() + LOOK_RETRY_MS
+                return
+            end
+            rec.look = look
+            if rec.ped and DoesEntityExist(rec.ped) then editable.applyPedClothing(rec.ped, look) end
+        end, rec.data.id)
 end
 
 -- Spawns the record's LOCAL ped in its current state. Peds are never networked;
 -- every client renders its own copy, so nothing can desync or leak on the server.
 --- `parentEntity`: carrier ped or vehicle, depending on state
+---@param rec SleepingClientRecord
+---@param parentEntity? number
 function pedUtil.spawn(rec, parentEntity)
     local data = rec.data
     local gen = rec.gen
@@ -105,6 +112,7 @@ function pedUtil.spawn(rec, parentEntity)
     DebugLog("spawned ped", data.id, data.state)
 end
 
+---@param rec SleepingClientRecord
 function pedUtil.delete(rec)
     if not rec.ped then return end
     -- always unregister the target, even if the entity already died (handles get reused)
@@ -113,4 +121,3 @@ function pedUtil.delete(rec)
     rec.ped = nil
     client.spawned[rec.data.id] = nil
 end
--- built from ped.tlua by cfx-lua-ls
